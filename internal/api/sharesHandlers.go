@@ -1,0 +1,215 @@
+package api
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/siwiec987/notes-api/internal/database"
+	"github.com/siwiec987/notes-api/internal/models"
+	"github.com/siwiec987/notes-api/internal/sharing"
+)
+
+var sharedNotesSortColumns = []string{"id", "content", "created_at", "updated_at"}
+
+func (s *APIServer) noteRelation(noteID, userID int) (sharing.Relation, error) {
+	var ownerID int
+	var access sharing.AccessLevel
+	err := s.db.QueryRow(`
+		SELECT n.user_id, COALESCE(s.access, 0)
+		FROM notes n
+		LEFT JOIN note_shares s ON s.note_id = n.id AND s.user_id = ?
+		WHERE n.id = ?`, userID, noteID).Scan(&ownerID, &access)
+
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return sharing.NoRelation(), nil
+	case err != nil:
+		return sharing.NoRelation(), err
+	case ownerID == userID:
+		return sharing.OwnerRelation(), nil
+	default:
+		return sharing.RecipientRelation(access), nil
+	}
+}
+
+func (s *APIServer) authorize(w http.ResponseWriter, noteID, userID int, action sharing.Action) bool {
+	rel, err := s.noteRelation(noteID, userID)
+	if err != nil {
+		sendError(w, http.StatusInternalServerError, "failed to verify access to note")
+		return false
+	}
+
+	switch sharing.Decide(rel, action) {
+	case sharing.Allowed:
+		return true
+	case sharing.Forbidden:
+		sendError(w, http.StatusForbidden, "forbidden")
+		return false
+	default:
+		sendError(w, http.StatusNotFound, "note not found")
+		return false
+	}
+}
+
+//	@Summary		Share a note
+//	@Description	Grant a user access to one of your notes, or change their access level. Only the note's owner can do this.
+//	@Tags			shares
+//	@Accept			json
+//	@Produce		json
+//	@Param			id			path		int					true	"Note ID"
+//	@Param			username	path		string				true	"Recipient's username"
+//	@Param			share		body		models.ShareRequest	true	"Access level"
+//	@Success		200			{object}	models.Share		"Existing share updated"
+//	@Success		201			{object}	models.Share		"New share created"
+//	@Failure		400			{object}	models.ErrorResponse
+//	@Failure		403			{object}	models.ErrorResponse
+//	@Failure		404			{object}	models.ErrorResponse
+//	@Failure		500			{object}	models.ErrorResponse
+//	@Security		BearerAuth
+//	@Router			/notes/{id}/shares/{username} [put]
+func (s *APIServer) handlePutShare(w http.ResponseWriter, r *http.Request) {
+	userID := getUserID(r)
+
+	noteID, err := parsePathID(r, "id")
+	if err != nil {
+		sendError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	if !s.authorize(w, noteID, userID, sharing.ActionManageShares) {
+		return
+	}
+
+	var req models.ShareRequest
+	err = json.NewDecoder(r.Body).Decode(&req)
+	if err != nil {
+		sendError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		return
+	}
+	if req.Access == sharing.AccessNone {
+		sendError(w, http.StatusBadRequest, `access is required: "read" or "edit"`)
+		return
+	}
+
+	username := r.PathValue("username")
+	var recipientID int
+	err = s.db.QueryRow("SELECT id FROM users WHERE username = ?", username).Scan(&recipientID)
+	if errors.Is(err, sql.ErrNoRows) {
+		sendError(w, http.StatusNotFound, "user not found")
+		return
+	}
+	if err != nil {
+		sendError(w, http.StatusInternalServerError, "failed to find user")
+		return
+	}
+	if recipientID == userID {
+		sendError(w, http.StatusBadRequest, "cannot share a note with yourself")
+		return
+	}
+
+	var share models.Share
+	var created bool
+	err = database.WithTransaction(s.db, func(tx *sql.Tx) error {
+		res, err := tx.Exec(`
+			INSERT INTO note_shares (note_id, user_id, access)
+			VALUES (?, ?, ?) AS new
+			ON DUPLICATE KEY UPDATE access = new.access`,
+			noteID, recipientID, req.Access)
+		if err != nil {
+			return errors.New("failed to save share")
+		}
+
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return errors.New("could not determine affected rows")
+		}
+		created = affected == 1
+
+		err = tx.QueryRow(`
+			SELECT u.username, s.access, s.created_at, s.updated_at
+			FROM note_shares s
+			JOIN users u ON u.id = s.user_id
+			WHERE s.note_id = ? AND s.user_id = ?`, noteID, recipientID).
+			Scan(&share.Username, &share.Access, &share.CreatedAt, &share.UpdatedAt)
+		if err != nil {
+			return errors.New("failed to read saved share")
+		}
+
+		return nil
+	})
+	if err != nil {
+		sendError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	status := http.StatusOK
+	if created {
+		status = http.StatusCreated
+	}
+	sendResponse(w, status, share)
+}
+
+//	@Summary		Get notes shared with me
+//	@Description	Get the notes other users have shared with you, with their owner and your access level.
+//	@Tags			shares
+//	@Produce		json
+//	@Param			limit		query		int		false	"Number of notes to return"
+//	@Param			offset		query		int		false	"Number of notes to skip"
+//	@Param			sort_by		query		string	false	"Sort by column (id, content, created_at, updated_at, default: updated_at)"
+//	@Param			sort_order	query		string	false	"Sort order (ASC or DESC)"
+//	@Success		200			{object}	models.MultipleSharedNotesResponse
+//	@Failure		500			{object}	models.ErrorResponse
+//	@Security		BearerAuth
+//	@Router			/notes/shared [get]
+func (s *APIServer) handleGetSharedNotes(w http.ResponseWriter, r *http.Request) {
+	userID := getUserID(r)
+
+	limitStr := r.URL.Query().Get("limit")
+	offsetStr := r.URL.Query().Get("offset")
+	sortBy := strings.ToLower(r.URL.Query().Get("sort_by"))
+	sortOrder := strings.ToUpper(r.URL.Query().Get("sort_order"))
+
+	query := `
+		SELECT id, content, created_at, updated_at, owner_username, access
+		FROM (
+			SELECT n.id, n.content, n.created_at, n.updated_at, u.username AS owner_username, s.access
+			FROM note_shares s
+			JOIN notes n ON n.id = s.note_id
+			JOIN users u ON u.id = n.user_id
+			WHERE s.user_id = ?
+		) AS shared
+	`
+	args := []any{userID}
+
+	applySorting(&query, sortBy, sortOrder, sharedNotesSortColumns, "updated_at")
+	applyPagination(&query, &args, limitStr, offsetStr)
+
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		sendError(w, http.StatusInternalServerError, "failed to fetch shared notes")
+		return
+	}
+	defer rows.Close()
+
+	notes := []models.SharedNote{}
+	for rows.Next() {
+		var note models.SharedNote
+		err := rows.Scan(&note.ID, &note.Content, &note.CreatedAt, &note.UpdatedAt, &note.OwnerUsername, &note.Access)
+		if err != nil {
+			sendError(w, http.StatusInternalServerError, "failed to fetch shared notes")
+			return
+		}
+		notes = append(notes, note)
+	}
+
+	err = rows.Err()
+	if err != nil {
+		sendError(w, http.StatusInternalServerError, "error reading shared notes from database")
+		return
+	}
+
+	sendResponse(w, http.StatusOK, models.MultipleSharedNotesResponse{Notes: notes})
+}

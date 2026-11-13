@@ -41,6 +41,14 @@ func getUserID(r *http.Request) int {
 	return userID
 }
 
+func parsePathID(r *http.Request, name string) (int, error) {
+	id, err := strconv.Atoi(r.PathValue(name))
+	if err != nil || id <= 0 {
+		return 0, fmt.Errorf("invalid %s", name)
+	}
+	return id, nil
+}
+
 func parseLimit(limitStr string, defaultLimit int) int {
 	limit := defaultLimit
 

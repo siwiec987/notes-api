@@ -39,7 +39,21 @@ func InitializeTables(db *sql.DB) error {
         );
     `
 
-	tables := []string {userTable, categoriesTable, notesTable}
+	noteSharesTable := `
+        CREATE TABLE IF NOT EXISTS note_shares (
+            note_id INT UNSIGNED NOT NULL,
+            user_id INT UNSIGNED NOT NULL,
+            access TINYINT UNSIGNED NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (note_id, user_id),
+            FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+            CHECK (access IN (1, 2))
+        );
+    `
+
+	tables := []string {userTable, categoriesTable, notesTable, noteSharesTable}
 
 	for _, table := range tables {
 		_, err := db.Exec(table)

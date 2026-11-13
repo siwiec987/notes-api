@@ -18,6 +18,7 @@ The project provides user registration and authentication with JWT, along with p
 - JWT-based authentication
 - CRUD operations for notes and categories
 - Batch creation, update, and deletion
+- Sharing notes with other users with `read` or `edit` access
 - Filtering notes by content, category, and dates
 - Filtering categories by name and dates
 - Pagination and sorting
@@ -69,6 +70,8 @@ GET	    |   /notes	    |   Retrieve notes
 POST	  |   /notes	    |   Create notes
 PATCH	  |   /notes	    |   Update notes
 DELETE	|   /notes	    |   Delete notes
+PUT     |   /notes/{id}/shares/{username}   |   Share a note with a user (`read` or `edit`) or change their access level
+GET     |   /notes/shared   |   Retrieve notes shared with me
 GET	    |   /categories |   Retrieve categories
 POST	  |   /categories |   Create categories
 PATCH	  |   /categories |   Update categories

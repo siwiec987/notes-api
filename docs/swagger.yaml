@@ -78,6 +78,13 @@ definitions:
           $ref: '#/definitions/models.Note'
         type: array
     type: object
+  models.MultipleSharedNotesResponse:
+    properties:
+      notes:
+        items:
+          $ref: '#/definitions/models.SharedNote'
+        type: array
+    type: object
   models.Note:
     properties:
       category_id:
@@ -116,6 +123,46 @@ definitions:
       password:
         type: string
       username:
+        type: string
+    type: object
+  models.Share:
+    properties:
+      access:
+        enum:
+        - read
+        - edit
+        type: string
+      created_at:
+        type: string
+      updated_at:
+        type: string
+      username:
+        type: string
+    type: object
+  models.ShareRequest:
+    properties:
+      access:
+        enum:
+        - read
+        - edit
+        type: string
+    type: object
+  models.SharedNote:
+    properties:
+      access:
+        enum:
+        - read
+        - edit
+        type: string
+      content:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: integer
+      owner_username:
+        type: string
+      updated_at:
         type: string
     type: object
   models.UpdatedResponse:
@@ -504,6 +551,99 @@ paths:
       summary: Create notes
       tags:
       - notes
+  /notes/{id}/shares/{username}:
+    put:
+      consumes:
+      - application/json
+      description: Grant a user access to one of your notes, or change their access
+        level. Only the note's owner can do this.
+      parameters:
+      - description: Note ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Recipient's username
+        in: path
+        name: username
+        required: true
+        type: string
+      - description: Access level
+        in: body
+        name: share
+        required: true
+        schema:
+          $ref: '#/definitions/models.ShareRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Existing share updated
+          schema:
+            $ref: '#/definitions/models.Share'
+        "201":
+          description: New share created
+          schema:
+            $ref: '#/definitions/models.Share'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Share a note
+      tags:
+      - shares
+  /notes/shared:
+    get:
+      description: Get the notes other users have shared with you, with their owner
+        and your access level.
+      parameters:
+      - description: Number of notes to return
+        in: query
+        name: limit
+        type: integer
+      - description: Number of notes to skip
+        in: query
+        name: offset
+        type: integer
+      - description: 'Sort by column (id, content, created_at, updated_at, default:
+          updated_at)'
+        in: query
+        name: sort_by
+        type: string
+      - description: Sort order (ASC or DESC)
+        in: query
+        name: sort_order
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.MultipleSharedNotesResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get notes shared with me
+      tags:
+      - shares
   /register:
     post:
       consumes:
