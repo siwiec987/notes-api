@@ -229,7 +229,7 @@ func TestApplyDateFilters(t *testing.T) {
 		name             string
 		initialQuery     string
 		initialArgs      []any
-		paramOperatorMap map[string]string
+		filters          []dateFilter
 		expectedQuery    string
 		expectedArgs     []any
 		expectedError    bool
@@ -238,29 +238,53 @@ func TestApplyDateFilters(t *testing.T) {
 			name:         "Multiple valid date filters",
 			initialQuery: "SELECT * FROM table WHERE 1=1",
 			initialArgs:  []any{},
-			paramOperatorMap: map[string]string{
-				"2025-06-23 22:49:00": "created_at >=",
-				"2025-06-24 22:49:00": "created_at <=",
+			filters: []dateFilter{
+				{"2025-06-23 22:49:00", "created_at >="},
+				{"2025-06-24 22:49:00", "created_at <="},
 			},
 			expectedQuery: "SELECT * FROM table WHERE 1=1 AND created_at >= ? AND created_at <= ?",
 			expectedArgs:  []any{"2025-06-23 22:49:00", "2025-06-24 22:49:00"},
 			expectedError: false,
 		},
 		{
-			name:             "Empty map",
-			initialQuery:     "SELECT * FROM table WHERE 1=1",
-			initialArgs:      []any{},
-			paramOperatorMap: map[string]string{},
+			name:         "Same date in two filters keeps both",
+			initialQuery: "SELECT * FROM table WHERE 1=1",
+			initialArgs:  []any{},
+			filters: []dateFilter{
+				{"2025-06-23 22:49:00", "created_at >="},
+				{"2025-06-23 22:49:00", "updated_at >="},
+			},
+			expectedQuery: "SELECT * FROM table WHERE 1=1 AND created_at >= ? AND updated_at >= ?",
+			expectedArgs:  []any{"2025-06-23 22:49:00", "2025-06-23 22:49:00"},
+			expectedError: false,
+		},
+		{
+			name:         "Empty values are skipped",
+			initialQuery: "SELECT * FROM table WHERE 1=1",
+			initialArgs:  []any{},
+			filters: []dateFilter{
+				{"", "created_at >="},
+				{"2025-06-24 22:49:00", "updated_at <="},
+			},
+			expectedQuery: "SELECT * FROM table WHERE 1=1 AND updated_at <= ?",
+			expectedArgs:  []any{"2025-06-24 22:49:00"},
+			expectedError: false,
+		},
+		{
+			name:         "No filters",
+			initialQuery: "SELECT * FROM table WHERE 1=1",
+			initialArgs:  []any{},
+			filters:      []dateFilter{},
 			expectedQuery:    "SELECT * FROM table WHERE 1=1",
 			expectedArgs:     []any{},
 			expectedError:    false,
 		},
 		{
-			name:         "Invalid date in map",
+			name:         "Invalid date",
 			initialQuery: "SELECT * FROM table WHERE 1=1",
 			initialArgs:  []any{},
-			paramOperatorMap: map[string]string{
-				"invalid-date": "created_at >=",
+			filters: []dateFilter{
+				{"invalid-date", "created_at >="},
 			},
 			expectedQuery: "SELECT * FROM table WHERE 1=1",
 			expectedArgs:  []any{},
@@ -273,7 +297,7 @@ func TestApplyDateFilters(t *testing.T) {
 			query := tt.initialQuery
 			args := tt.initialArgs
 
-			err := applyDateFilters(&query, &args, tt.paramOperatorMap)
+			err := applyDateFilters(&query, &args, tt.filters)
 
 			if tt.expectedError && err == nil {
 				t.Error("Expected error but got none")
