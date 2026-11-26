@@ -213,3 +213,69 @@ func (s *APIServer) handleGetSharedNotes(w http.ResponseWriter, r *http.Request)
 
 	sendResponse(w, http.StatusOK, models.MultipleSharedNotesResponse{Notes: notes})
 }
+
+//	@Summary		Edit a note shared with me
+//	@Description	Change the content of a note shared with you. Requires `edit` access. The category cannot be changed here.
+//	@Tags			shares
+//	@Accept			json
+//	@Produce		json
+//	@Param			note_id	path		int								true	"Note ID"
+//	@Param			note	body		models.SharedNotePatchRequest	true	"New content (an empty string is allowed)"
+//	@Success		200		{object}	models.SharedNote
+//	@Failure		400		{object}	models.ErrorResponse
+//	@Failure		403		{object}	models.ErrorResponse
+//	@Failure		404		{object}	models.ErrorResponse
+//	@Failure		500		{object}	models.ErrorResponse
+//	@Security		BearerAuth
+//	@Router			/notes/shared/{note_id} [patch]
+func (s *APIServer) handlePatchSharedNote(w http.ResponseWriter, r *http.Request) {
+	userID := getUserID(r)
+
+	noteID, err := parsePathID(r, "note_id")
+	if err != nil {
+		sendError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	if !s.authorize(w, noteID, userID, sharing.ActionEditContent) {
+		return
+	}
+
+	var req models.SharedNotePatchRequest
+	err = json.NewDecoder(r.Body).Decode(&req)
+	if err != nil {
+		sendError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		return
+	}
+	if req.Content == nil {
+		sendError(w, http.StatusBadRequest, "content is required")
+		return
+	}
+
+	var note models.SharedNote
+	err = database.WithTransaction(s.db, func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE notes SET content = ? WHERE id = ?", *req.Content, noteID)
+		if err != nil {
+			return errors.New("failed to update note")
+		}
+
+		err = tx.QueryRow(`
+			SELECT n.id, n.content, n.created_at, n.updated_at, u.username, s.access
+			FROM note_shares s
+			JOIN notes n ON n.id = s.note_id
+			JOIN users u ON u.id = n.user_id
+			WHERE s.note_id = ? AND s.user_id = ?`, noteID, userID).
+			Scan(&note.ID, &note.Content, &note.CreatedAt, &note.UpdatedAt, &note.OwnerUsername, &note.Access)
+		if err != nil {
+			return errors.New("failed to read updated note")
+		}
+
+		return nil
+	})
+	if err != nil {
+		sendError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	sendResponse(w, http.StatusOK, note)
+}

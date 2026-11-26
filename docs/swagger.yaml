@@ -165,6 +165,11 @@ definitions:
       updated_at:
         type: string
     type: object
+  models.SharedNotePatchRequest:
+    properties:
+      content:
+        type: string
+    type: object
   models.UpdatedResponse:
     properties:
       updated:
@@ -642,6 +647,52 @@ paths:
       security:
       - BearerAuth: []
       summary: Get notes shared with me
+      tags:
+      - shares
+  /notes/shared/{note_id}:
+    patch:
+      consumes:
+      - application/json
+      description: Change the content of a note shared with you. Requires `edit` access.
+        The category cannot be changed here.
+      parameters:
+      - description: Note ID
+        in: path
+        name: note_id
+        required: true
+        type: integer
+      - description: New content (an empty string is allowed)
+        in: body
+        name: note
+        required: true
+        schema:
+          $ref: '#/definitions/models.SharedNotePatchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.SharedNote'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Edit a note shared with me
       tags:
       - shares
   /register:

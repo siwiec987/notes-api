@@ -109,6 +109,10 @@ type SharedNote struct {
 	Access        sharing.AccessLevel `json:"access" swaggertype:"string" enums:"read,edit"`
 }
 
+type SharedNotePatchRequest struct {
+	Content *string `json:"content"`
+}
+
 type MultipleSharedNotesResponse struct {
 	Notes []SharedNote `json:"notes"`
 }
