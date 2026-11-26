@@ -14,14 +14,35 @@ import (
 
 var sharedNotesSortColumns = []string{"id", "content", "created_at", "updated_at"}
 
-func (s *APIServer) noteRelation(noteID, userID int) (sharing.Relation, error) {
+type rowQuerier interface {
+	QueryRow(query string, args ...any) *sql.Row
+}
+
+type statusError struct {
+	status int
+	msg    string
+}
+
+func (e statusError) Error() string { return e.msg }
+
+func sendStatusError(w http.ResponseWriter, err error) {
+	var se statusError
+	if errors.As(err, &se) {
+		sendError(w, se.status, se.msg)
+		return
+	}
+	sendError(w, http.StatusInternalServerError, err.Error())
+}
+
+func noteRelation(q rowQuerier, noteID, userID int) (sharing.Relation, error) {
 	var ownerID int
 	var access sharing.AccessLevel
-	err := s.db.QueryRow(`
+	err := q.QueryRow(`
 		SELECT n.user_id, COALESCE(s.access, 0)
 		FROM notes n
 		LEFT JOIN note_shares s ON s.note_id = n.id AND s.user_id = ?
-		WHERE n.id = ?`, userID, noteID).Scan(&ownerID, &access)
+		WHERE n.id = ?
+		FOR UPDATE`, userID, noteID).Scan(&ownerID, &access)
 
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -35,23 +56,29 @@ func (s *APIServer) noteRelation(noteID, userID int) (sharing.Relation, error) {
 	}
 }
 
-func (s *APIServer) authorize(w http.ResponseWriter, noteID, userID int, action sharing.Action) bool {
-	rel, err := s.noteRelation(noteID, userID)
+func checkAccess(q rowQuerier, noteID, userID int, action sharing.Action) error {
+	rel, err := noteRelation(q, noteID, userID)
 	if err != nil {
-		sendError(w, http.StatusInternalServerError, "failed to verify access to note")
-		return false
+		return statusError{http.StatusInternalServerError, "failed to verify access to note"}
 	}
 
 	switch sharing.Decide(rel, action) {
 	case sharing.Allowed:
-		return true
+		return nil
 	case sharing.Forbidden:
-		sendError(w, http.StatusForbidden, "forbidden")
-		return false
+		return statusError{http.StatusForbidden, "forbidden"}
 	default:
-		sendError(w, http.StatusNotFound, "note not found")
+		return statusError{http.StatusNotFound, "note not found"}
+	}
+}
+
+func (s *APIServer) authorize(w http.ResponseWriter, noteID, userID int, action sharing.Action) bool {
+	err := checkAccess(s.db, noteID, userID, action)
+	if err != nil {
+		sendStatusError(w, err)
 		return false
 	}
+	return true
 }
 
 //	@Summary		Share a note
@@ -254,7 +281,12 @@ func (s *APIServer) handlePatchSharedNote(w http.ResponseWriter, r *http.Request
 
 	var note models.SharedNote
 	err = database.WithTransaction(s.db, func(tx *sql.Tx) error {
-		_, err := tx.Exec("UPDATE notes SET content = ? WHERE id = ?", *req.Content, noteID)
+		err := checkAccess(tx, noteID, userID, sharing.ActionEditContent)
+		if err != nil {
+			return err
+		}
+
+		_, err = tx.Exec("UPDATE notes SET content = ? WHERE id = ?", *req.Content, noteID)
 		if err != nil {
 			return errors.New("failed to update note")
 		}
@@ -273,7 +305,7 @@ func (s *APIServer) handlePatchSharedNote(w http.ResponseWriter, r *http.Request
 		return nil
 	})
 	if err != nil {
-		sendError(w, http.StatusInternalServerError, err.Error())
+		sendStatusError(w, err)
 		return
 	}
 
