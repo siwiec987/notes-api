@@ -100,6 +100,10 @@ type Share struct {
 	UpdatedAt time.Time           `json:"updated_at"`
 }
 
+type MultipleSharesResponse struct {
+	Shares []Share `json:"shares"`
+}
+
 type SharedNote struct {
 	ID            int                 `json:"id"`
 	Content       string              `json:"content"`

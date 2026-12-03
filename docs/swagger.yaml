@@ -85,6 +85,13 @@ definitions:
           $ref: '#/definitions/models.SharedNote'
         type: array
     type: object
+  models.MultipleSharesResponse:
+    properties:
+      shares:
+        items:
+          $ref: '#/definitions/models.Share'
+        type: array
+    type: object
   models.Note:
     properties:
       category_id:
@@ -556,7 +563,83 @@ paths:
       summary: Create notes
       tags:
       - notes
+  /notes/{id}/shares:
+    get:
+      description: List everyone one of your notes is shared with, with their access
+        level. Only the note's owner can do this.
+      parameters:
+      - description: Note ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.MultipleSharesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List a note's shares
+      tags:
+      - shares
   /notes/{id}/shares/{username}:
+    delete:
+      description: Remove a user's access to one of your notes. Only the note's owner
+        can do this.
+      parameters:
+      - description: Note ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Recipient's username
+        in: path
+        name: username
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Revoke a share
+      tags:
+      - shares
     put:
       consumes:
       - application/json

@@ -179,6 +179,121 @@ func (s *APIServer) handlePutShare(w http.ResponseWriter, r *http.Request) {
 	sendResponse(w, status, share)
 }
 
+//	@Summary		List a note's shares
+//	@Description	List everyone one of your notes is shared with, with their access level. Only the note's owner can do this.
+//	@Tags			shares
+//	@Produce		json
+//	@Param			id	path		int	true	"Note ID"
+//	@Success		200	{object}	models.MultipleSharesResponse
+//	@Failure		400	{object}	models.ErrorResponse
+//	@Failure		403	{object}	models.ErrorResponse
+//	@Failure		404	{object}	models.ErrorResponse
+//	@Failure		500	{object}	models.ErrorResponse
+//	@Security		BearerAuth
+//	@Router			/notes/{id}/shares [get]
+func (s *APIServer) handleGetShares(w http.ResponseWriter, r *http.Request) {
+	userID := getUserID(r)
+
+	noteID, err := parsePathID(r, "id")
+	if err != nil {
+		sendError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	if !s.authorize(w, noteID, userID, sharing.ActionManageShares) {
+		return
+	}
+
+	rows, err := s.db.Query(`
+		SELECT u.username, s.access, s.created_at, s.updated_at
+		FROM note_shares s
+		JOIN users u ON u.id = s.user_id
+		WHERE s.note_id = ?
+		ORDER BY s.created_at, u.username`, noteID)
+	if err != nil {
+		sendError(w, http.StatusInternalServerError, "failed to fetch shares")
+		return
+	}
+	defer rows.Close()
+
+	shares := []models.Share{}
+	for rows.Next() {
+		var share models.Share
+		err := rows.Scan(&share.Username, &share.Access, &share.CreatedAt, &share.UpdatedAt)
+		if err != nil {
+			sendError(w, http.StatusInternalServerError, "failed to fetch shares")
+			return
+		}
+		shares = append(shares, share)
+	}
+
+	err = rows.Err()
+	if err != nil {
+		sendError(w, http.StatusInternalServerError, "error reading shares from database")
+		return
+	}
+
+	sendResponse(w, http.StatusOK, models.MultipleSharesResponse{Shares: shares})
+}
+
+//	@Summary		Revoke a share
+//	@Description	Remove a user's access to one of your notes. Only the note's owner can do this.
+//	@Tags			shares
+//	@Param			id			path	int		true	"Note ID"
+//	@Param			username	path	string	true	"Recipient's username"
+//	@Success		204
+//	@Failure		400	{object}	models.ErrorResponse
+//	@Failure		403	{object}	models.ErrorResponse
+//	@Failure		404	{object}	models.ErrorResponse
+//	@Failure		500	{object}	models.ErrorResponse
+//	@Security		BearerAuth
+//	@Router			/notes/{id}/shares/{username} [delete]
+func (s *APIServer) handleDeleteShare(w http.ResponseWriter, r *http.Request) {
+	userID := getUserID(r)
+
+	noteID, err := parsePathID(r, "id")
+	if err != nil {
+		sendError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	if !s.authorize(w, noteID, userID, sharing.ActionManageShares) {
+		return
+	}
+
+	username := r.PathValue("username")
+	err = database.WithTransaction(s.db, func(tx *sql.Tx) error {
+		err := checkAccess(tx, noteID, userID, sharing.ActionManageShares)
+		if err != nil {
+			return err
+		}
+
+		res, err := tx.Exec(`
+			DELETE s FROM note_shares s
+			JOIN users u ON u.id = s.user_id
+			WHERE s.note_id = ? AND u.username = ?`, noteID, username)
+		if err != nil {
+			return errors.New("failed to revoke share")
+		}
+
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return errors.New("could not determine affected rows")
+		}
+		if affected == 0 {
+			return statusError{http.StatusNotFound, "share not found"}
+		}
+
+		return nil
+	})
+	if err != nil {
+		sendStatusError(w, err)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
 //	@Summary		Get notes shared with me
 //	@Description	Get the notes other users have shared with you, with their owner and your access level.
 //	@Tags			shares
