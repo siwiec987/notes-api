@@ -603,8 +603,8 @@ paths:
       - shares
   /notes/{id}/shares/{username}:
     delete:
-      description: Remove a user's access to one of your notes. Only the note's owner
-        can do this.
+      description: Revoke a Recipient's access to one of your notes. Only the note's
+        owner can do this.
       parameters:
       - description: Note ID
         in: path
@@ -616,6 +616,8 @@ paths:
         name: username
         required: true
         type: string
+      produces:
+      - application/json
       responses:
         "204":
           description: No Content

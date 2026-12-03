@@ -237,8 +237,9 @@ func (s *APIServer) handleGetShares(w http.ResponseWriter, r *http.Request) {
 }
 
 //	@Summary		Revoke a share
-//	@Description	Remove a user's access to one of your notes. Only the note's owner can do this.
+//	@Description	Revoke a Recipient's access to one of your notes. Only the note's owner can do this.
 //	@Tags			shares
+//	@Produce		json
 //	@Param			id			path	int		true	"Note ID"
 //	@Param			username	path	string	true	"Recipient's username"
 //	@Success		204

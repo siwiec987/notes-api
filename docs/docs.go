@@ -868,7 +868,10 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Remove a user's access to one of your notes. Only the note's owner can do this.",
+                "description": "Revoke a Recipient's access to one of your notes. Only the note's owner can do this.",
+                "produces": [
+                    "application/json"
+                ],
                 "tags": [
                     "shares"
                 ],
