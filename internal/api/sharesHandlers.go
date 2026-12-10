@@ -427,3 +427,44 @@ func (s *APIServer) handlePatchSharedNote(w http.ResponseWriter, r *http.Request
 
 	sendResponse(w, http.StatusOK, note)
 }
+
+//	@Summary		Leave a note shared with me
+//	@Description	Remove your own access to a note shared with you. It disappears from your shared notes.
+//	@Tags			shares
+//	@Produce		json
+//	@Param			note_id	path	int	true	"Note ID"
+//	@Success		204
+//	@Failure		400	{object}	models.ErrorResponse
+//	@Failure		404	{object}	models.ErrorResponse
+//	@Failure		500	{object}	models.ErrorResponse
+//	@Security		BearerAuth
+//	@Router			/notes/shared/{note_id} [delete]
+func (s *APIServer) handleLeaveSharedNote(w http.ResponseWriter, r *http.Request) {
+	userID := getUserID(r)
+
+	noteID, err := parsePathID(r, "note_id")
+	if err != nil {
+		sendError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	err = database.WithTransaction(s.db, func(tx *sql.Tx) error {
+		err := checkAccess(tx, noteID, userID, sharing.ActionLeave)
+		if err != nil {
+			return err
+		}
+
+		_, err = tx.Exec("DELETE FROM note_shares WHERE note_id = ? AND user_id = ?", noteID, userID)
+		if err != nil {
+			return errors.New("failed to leave share")
+		}
+
+		return nil
+	})
+	if err != nil {
+		sendStatusError(w, err)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}

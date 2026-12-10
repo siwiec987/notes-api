@@ -37,6 +37,7 @@ func (s *APIServer) Run() {
 	router.HandleFunc("DELETE /notes/{id}/shares/{username}", authMiddleware(s.handleDeleteShare))
 	router.HandleFunc("GET /notes/shared", authMiddleware(s.handleGetSharedNotes))
 	router.HandleFunc("PATCH /notes/shared/{note_id}", authMiddleware(s.handlePatchSharedNote))
+	router.HandleFunc("DELETE /notes/shared/{note_id}", authMiddleware(s.handleLeaveSharedNote))
 
 	router.HandleFunc("GET /categories", authMiddleware(s.handleGetCategories))
 	router.HandleFunc("POST /categories", authMiddleware(s.handlePostCategories))

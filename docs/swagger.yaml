@@ -735,6 +735,37 @@ paths:
       tags:
       - shares
   /notes/shared/{note_id}:
+    delete:
+      description: Remove your own access to a note shared with you. It disappears
+        from your shared notes.
+      parameters:
+      - description: Note ID
+        in: path
+        name: note_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Leave a note shared with me
+      tags:
+      - shares
     patch:
       consumes:
       - application/json

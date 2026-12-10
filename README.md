@@ -75,6 +75,7 @@ PUT     |   /notes/{id}/shares/{username}   |   Share a note with a user (`read`
 DELETE  |   /notes/{id}/shares/{username}   |   Revoke a user's access to a note
 GET     |   /notes/shared   |   Retrieve notes shared with me
 PATCH   |   /notes/shared/{note_id}   |   Edit the content of a note shared with me (requires `edit` access)
+DELETE  |   /notes/shared/{note_id}   |   Leave a note shared with me
 GET	    |   /categories |   Retrieve categories
 POST	  |   /categories |   Create categories
 PATCH	  |   /categories |   Update categories
