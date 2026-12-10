@@ -58,7 +58,7 @@ MySQL will be exposed on port 3307.
 
 Swagger documentation is available after starting the application:
 
-`http://localhost:8080/swagger/index.html`
+`http://localhost:8080/docs/index.html`
 
 ### Main Endpoints
 
