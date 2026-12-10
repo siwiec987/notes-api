@@ -659,7 +659,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Remove your own access to a note shared with you. It disappears from your shared notes.",
+                "description": "Leave a note shared with you: remove your own Share, which ends your access. The note no longer appears in Shared with me.",
                 "produces": [
                     "application/json"
                 ],

@@ -429,7 +429,7 @@ func (s *APIServer) handlePatchSharedNote(w http.ResponseWriter, r *http.Request
 }
 
 //	@Summary		Leave a note shared with me
-//	@Description	Remove your own access to a note shared with you. It disappears from your shared notes.
+//	@Description	Leave a note shared with you: remove your own Share, which ends your access. The note no longer appears in Shared with me.
 //	@Tags			shares
 //	@Produce		json
 //	@Param			note_id	path	int	true	"Note ID"
