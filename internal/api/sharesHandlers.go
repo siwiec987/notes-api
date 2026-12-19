@@ -299,17 +299,30 @@ func (s *APIServer) handleDeleteShare(w http.ResponseWriter, r *http.Request) {
 //	@Description	Get the notes other users have shared with you, with their owner and your access level.
 //	@Tags			shares
 //	@Produce		json
-//	@Param			limit		query		int		false	"Number of notes to return"
-//	@Param			offset		query		int		false	"Number of notes to skip"
-//	@Param			sort_by		query		string	false	"Sort by column (id, content, created_at, updated_at, default: updated_at)"
-//	@Param			sort_order	query		string	false	"Sort order (ASC or DESC)"
-//	@Success		200			{object}	models.MultipleSharedNotesResponse
-//	@Failure		500			{object}	models.ErrorResponse
+//	@Param			content				query		string	false	"Filter notes by content (case-insensitive)"
+//	@Param			created_at_start	query		string	false	"Filter by created_at >= (format: 2006-01-02 15:04:05)"
+//	@Param			created_at_end		query		string	false	"Filter by created_at <= (format: 2006-01-02 15:04:05)"
+//	@Param			updated_at_start	query		string	false	"Filter by updated_at >= (format: 2006-01-02 15:04:05)"
+//	@Param			updated_at_end		query		string	false	"Filter by updated_at <= (format: 2006-01-02 15:04:05)"
+//	@Param			access				query		string	false	"Filter by your access level"	Enums(read, edit)
+//	@Param			limit				query		int		false	"Number of notes to return"
+//	@Param			offset				query		int		false	"Number of notes to skip"
+//	@Param			sort_by				query		string	false	"Sort by column (id, content, created_at, updated_at, default: updated_at)"
+//	@Param			sort_order			query		string	false	"Sort order (ASC or DESC)"
+//	@Success		200					{object}	models.MultipleSharedNotesResponse
+//	@Failure		400					{object}	models.ErrorResponse
+//	@Failure		500					{object}	models.ErrorResponse
 //	@Security		BearerAuth
 //	@Router			/notes/shared [get]
 func (s *APIServer) handleGetSharedNotes(w http.ResponseWriter, r *http.Request) {
 	userID := getUserID(r)
 
+	content := strings.ToLower(r.URL.Query().Get("content"))
+	createdAtStart := r.URL.Query().Get("created_at_start")
+	createdAtEnd := r.URL.Query().Get("created_at_end")
+	updatedAtStart := r.URL.Query().Get("updated_at_start")
+	updatedAtEnd := r.URL.Query().Get("updated_at_end")
+	accessStr := r.URL.Query().Get("access")
 	limitStr := r.URL.Query().Get("limit")
 	offsetStr := r.URL.Query().Get("offset")
 	sortBy := strings.ToLower(r.URL.Query().Get("sort_by"))
@@ -318,14 +331,37 @@ func (s *APIServer) handleGetSharedNotes(w http.ResponseWriter, r *http.Request)
 	query := `
 		SELECT id, content, created_at, updated_at, owner_username, access
 		FROM (
-			SELECT n.id, n.content, n.created_at, n.updated_at, u.username AS owner_username, s.access
+			SELECT n.id, n.content, n.created_at, n.updated_at, u.username AS owner_username, s.access, s.user_id AS recipient_id
 			FROM note_shares s
 			JOIN notes n ON n.id = s.note_id
 			JOIN users u ON u.id = n.user_id
-			WHERE s.user_id = ?
 		) AS shared
+		WHERE recipient_id = ?
 	`
 	args := []any{userID}
+
+	applyLikeFilter(&query, &args, content, "content")
+
+	err := applyDateFilters(&query, &args, []dateFilter{
+		{createdAtStart, "created_at >="},
+		{createdAtEnd, "created_at <="},
+		{updatedAtStart, "updated_at >="},
+		{updatedAtEnd, "updated_at <="},
+	})
+	if err != nil {
+		sendError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	if accessStr != "" {
+		access, err := sharing.ParseAccessLevel(accessStr)
+		if err != nil {
+			sendError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		query += " AND access = ?"
+		args = append(args, access)
+	}
 
 	applySorting(&query, sortBy, sortOrder, sharedNotesSortColumns, "updated_at")
 	applyPagination(&query, &args, limitStr, offsetStr)

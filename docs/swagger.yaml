@@ -701,6 +701,33 @@ paths:
       description: Get the notes other users have shared with you, with their owner
         and your access level.
       parameters:
+      - description: Filter notes by content (case-insensitive)
+        in: query
+        name: content
+        type: string
+      - description: 'Filter by created_at >= (format: 2006-01-02 15:04:05)'
+        in: query
+        name: created_at_start
+        type: string
+      - description: 'Filter by created_at <= (format: 2006-01-02 15:04:05)'
+        in: query
+        name: created_at_end
+        type: string
+      - description: 'Filter by updated_at >= (format: 2006-01-02 15:04:05)'
+        in: query
+        name: updated_at_start
+        type: string
+      - description: 'Filter by updated_at <= (format: 2006-01-02 15:04:05)'
+        in: query
+        name: updated_at_end
+        type: string
+      - description: Filter by your access level
+        enum:
+        - read
+        - edit
+        in: query
+        name: access
+        type: string
       - description: Number of notes to return
         in: query
         name: limit
@@ -725,6 +752,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/models.MultipleSharedNotesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:

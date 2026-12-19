@@ -612,6 +612,46 @@ const docTemplate = `{
                 "summary": "Get notes shared with me",
                 "parameters": [
                     {
+                        "type": "string",
+                        "description": "Filter notes by content (case-insensitive)",
+                        "name": "content",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by created_at \u003e= (format: 2006-01-02 15:04:05)",
+                        "name": "created_at_start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by created_at \u003c= (format: 2006-01-02 15:04:05)",
+                        "name": "created_at_end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by updated_at \u003e= (format: 2006-01-02 15:04:05)",
+                        "name": "updated_at_start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by updated_at \u003c= (format: 2006-01-02 15:04:05)",
+                        "name": "updated_at_end",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "read",
+                            "edit"
+                        ],
+                        "type": "string",
+                        "description": "Filter by your access level",
+                        "name": "access",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "Number of notes to return",
                         "name": "limit",
@@ -641,6 +681,12 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/models.MultipleSharedNotesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
                         }
                     },
                     "500": {
