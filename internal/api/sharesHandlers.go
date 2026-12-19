@@ -72,13 +72,28 @@ func checkAccess(q rowQuerier, noteID, userID int, action sharing.Action) error 
 	}
 }
 
-func (s *APIServer) authorize(w http.ResponseWriter, noteID, userID int, action sharing.Action) bool {
-	err := checkAccess(s.db, noteID, userID, action)
+func decodeShareRequest(r *http.Request) (models.ShareRequest, error) {
+	var req models.ShareRequest
+	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
-		sendStatusError(w, err)
-		return false
+		return req, statusError{http.StatusBadRequest, "invalid request body"}
 	}
-	return true
+	if req.Access == sharing.AccessNone {
+		return req, statusError{http.StatusBadRequest, `access is required: "read" or "edit"`}
+	}
+	return req, nil
+}
+
+func decodeSharedNotePatchRequest(r *http.Request) (models.SharedNotePatchRequest, error) {
+	var req models.SharedNotePatchRequest
+	err := json.NewDecoder(r.Body).Decode(&req)
+	if err != nil {
+		return req, statusError{http.StatusBadRequest, "invalid request body"}
+	}
+	if req.Content == nil {
+		return req, statusError{http.StatusBadRequest, "content is required"}
+	}
+	return req, nil
 }
 
 //	@Summary		Share a note
@@ -106,40 +121,32 @@ func (s *APIServer) handlePutShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !s.authorize(w, noteID, userID, sharing.ActionManageShares) {
-		return
-	}
-
-	var req models.ShareRequest
-	err = json.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
-		sendError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
-		return
-	}
-	if req.Access == sharing.AccessNone {
-		sendError(w, http.StatusBadRequest, `access is required: "read" or "edit"`)
-		return
-	}
-
+	req, reqErr := decodeShareRequest(r)
 	username := r.PathValue("username")
-	var recipientID int
-	err = s.db.QueryRow("SELECT id FROM users WHERE username = ?", username).Scan(&recipientID)
-	if errors.Is(err, sql.ErrNoRows) {
-		sendError(w, http.StatusNotFound, "user not found")
-		return
-	}
-	if err != nil {
-		sendError(w, http.StatusInternalServerError, "failed to find user")
-		return
-	}
-	if recipientID == userID {
-		sendError(w, http.StatusBadRequest, "cannot share a note with yourself")
-		return
-	}
 
 	var share models.Share
 	var created bool
 	err = database.WithTransaction(s.db, func(tx *sql.Tx) error {
+		err := checkAccess(tx, noteID, userID, sharing.ActionManageShares)
+		if err != nil {
+			return err
+		}
+		if reqErr != nil {
+			return reqErr
+		}
+
+		var recipientID int
+		err = tx.QueryRow("SELECT id FROM users WHERE username = ?", username).Scan(&recipientID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return statusError{http.StatusNotFound, "user not found"}
+		}
+		if err != nil {
+			return errors.New("failed to find user")
+		}
+		if recipientID == userID {
+			return statusError{http.StatusBadRequest, "cannot share a note with yourself"}
+		}
+
 		res, err := tx.Exec(`
 			INSERT INTO note_shares (note_id, user_id, access)
 			VALUES (?, ?, ?) AS new
@@ -168,7 +175,7 @@ func (s *APIServer) handlePutShare(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		sendError(w, http.StatusInternalServerError, err.Error())
+		sendStatusError(w, err)
 		return
 	}
 
@@ -200,7 +207,9 @@ func (s *APIServer) handleGetShares(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !s.authorize(w, noteID, userID, sharing.ActionManageShares) {
+	err = checkAccess(s.db, noteID, userID, sharing.ActionManageShares)
+	if err != nil {
+		sendStatusError(w, err)
 		return
 	}
 
@@ -255,10 +264,6 @@ func (s *APIServer) handleDeleteShare(w http.ResponseWriter, r *http.Request) {
 	noteID, err := parsePathID(r, "id")
 	if err != nil {
 		sendError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-
-	if !s.authorize(w, noteID, userID, sharing.ActionManageShares) {
 		return
 	}
 
@@ -416,26 +421,16 @@ func (s *APIServer) handlePatchSharedNote(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if !s.authorize(w, noteID, userID, sharing.ActionEditContent) {
-		return
-	}
-
-	var req models.SharedNotePatchRequest
-	err = json.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
-		sendError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
-		return
-	}
-	if req.Content == nil {
-		sendError(w, http.StatusBadRequest, "content is required")
-		return
-	}
+	req, reqErr := decodeSharedNotePatchRequest(r)
 
 	var note models.SharedNote
 	err = database.WithTransaction(s.db, func(tx *sql.Tx) error {
 		err := checkAccess(tx, noteID, userID, sharing.ActionEditContent)
 		if err != nil {
 			return err
+		}
+		if reqErr != nil {
+			return reqErr
 		}
 
 		_, err = tx.Exec("UPDATE notes SET content = ? WHERE id = ?", *req.Content, noteID)
