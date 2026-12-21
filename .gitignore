@@ -6,8 +6,6 @@ bin/
 .env
 .air.toml
 
-go.sum
-
 .vscode/
 .idea/
 
