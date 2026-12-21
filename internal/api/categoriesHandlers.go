@@ -54,13 +54,12 @@ func (s *APIServer) handleGetCategories(w http.ResponseWriter, r *http.Request) 
 
 	applyLikeFilter(&query, &args, name, "name")
 
-	paramOperator := map[string]string{
-		createdAtStart: "created_at >=",
-		createdAtEnd:   "created_at <=",
-		updatedAtStart: "updated_at >=",
-		updatedAtEnd:   "updated_at <=",
-	}
-	err := applyDateFilters(&query, &args, paramOperator)
+	err := applyDateFilters(&query, &args, []dateFilter{
+		{createdAtStart, "created_at >="},
+		{createdAtEnd, "created_at <="},
+		{updatedAtStart, "updated_at >="},
+		{updatedAtEnd, "updated_at <="},
+	})
 	if err != nil {
 		sendError(w, http.StatusBadRequest, err.Error())
 		return

@@ -18,6 +18,7 @@ The project provides user registration and authentication with JWT, along with p
 - JWT-based authentication
 - CRUD operations for notes and categories
 - Batch creation, update, and deletion
+- Sharing notes with other users with `read` or `edit` access
 - Filtering notes by content, category, and dates
 - Filtering categories by name and dates
 - Pagination and sorting
@@ -57,7 +58,7 @@ MySQL will be exposed on port 3307.
 
 Swagger documentation is available after starting the application:
 
-`http://localhost:8080/swagger/index.html`
+`http://localhost:8080/docs/index.html`
 
 ### Main Endpoints
 
@@ -69,6 +70,12 @@ GET	    |   /notes	    |   Retrieve notes
 POST	  |   /notes	    |   Create notes
 PATCH	  |   /notes	    |   Update notes
 DELETE	|   /notes	    |   Delete notes
+GET     |   /notes/{id}/shares   |   List everyone a note is shared with and their access levels
+PUT     |   /notes/{id}/shares/{username}   |   Share a note with a user (`read` or `edit`) or change their access level
+DELETE  |   /notes/{id}/shares/{username}   |   Revoke a user's access to a note
+GET     |   /notes/shared   |   Retrieve notes shared with me
+PATCH   |   /notes/shared/{note_id}   |   Edit the content of a note shared with me (requires `edit` access)
+DELETE  |   /notes/shared/{note_id}   |   Leave a note shared with me
 GET	    |   /categories |   Retrieve categories
 POST	  |   /categories |   Create categories
 PATCH	  |   /categories |   Update categories

@@ -2,6 +2,8 @@ package models
 
 import (
 	"time"
+
+	"github.com/siwiec987/notes-api/internal/sharing"
 )
 
 type ErrorResponse struct {
@@ -85,4 +87,36 @@ type DeletedResponse struct {
 
 type UpdatedResponse struct {
 	Updated int `json:"updated"`
+}
+
+type ShareRequest struct {
+	Access sharing.AccessLevel `json:"access" swaggertype:"string" enums:"read,edit"`
+}
+
+type Share struct {
+	Username  string              `json:"username"`
+	Access    sharing.AccessLevel `json:"access" swaggertype:"string" enums:"read,edit"`
+	CreatedAt time.Time           `json:"created_at"`
+	UpdatedAt time.Time           `json:"updated_at"`
+}
+
+type MultipleSharesResponse struct {
+	Shares []Share `json:"shares"`
+}
+
+type SharedNote struct {
+	ID            int                 `json:"id"`
+	Content       string              `json:"content"`
+	CreatedAt     time.Time           `json:"created_at"`
+	UpdatedAt     time.Time           `json:"updated_at"`
+	OwnerUsername string              `json:"owner_username"`
+	Access        sharing.AccessLevel `json:"access" swaggertype:"string" enums:"read,edit"`
+}
+
+type SharedNotePatchRequest struct {
+	Content *string `json:"content"`
+}
+
+type MultipleSharedNotesResponse struct {
+	Notes []SharedNote `json:"notes"`
 }

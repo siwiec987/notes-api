@@ -67,13 +67,12 @@ func (s *APIServer) handleGetNotes(w http.ResponseWriter, r *http.Request) {
 		query += " AND n.category_id = ?"
 	}
 
-	paramOperator := map[string]string{
-		createdAtStart: "n.created_at >=",
-		createdAtEnd:   "n.created_at <=",
-		updatedAtStart: "n.updated_at >=",
-		updatedAtEnd:   "n.updated_at <=",
-	}
-	err := applyDateFilters(&query, &args, paramOperator)
+	err := applyDateFilters(&query, &args, []dateFilter{
+		{createdAtStart, "n.created_at >="},
+		{createdAtEnd, "n.created_at <="},
+		{updatedAtStart, "n.updated_at >="},
+		{updatedAtEnd, "n.updated_at <="},
+	})
 	if err != nil {
 		sendError(w, http.StatusBadRequest, err.Error())
 		return

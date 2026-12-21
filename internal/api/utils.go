@@ -41,6 +41,14 @@ func getUserID(r *http.Request) int {
 	return userID
 }
 
+func parsePathID(r *http.Request, name string) (int, error) {
+	id, err := strconv.Atoi(r.PathValue(name))
+	if err != nil || id <= 0 {
+		return 0, fmt.Errorf("invalid %s", name)
+	}
+	return id, nil
+}
+
 func parseLimit(limitStr string, defaultLimit int) int {
 	limit := defaultLimit
 
@@ -78,9 +86,14 @@ func createDateFilter(query *string, args *[]any, param, operator string) error 
 	return nil
 }
 
-func applyDateFilters(query *string, args *[]any, paramOperatorMap map[string]string) error {
-	for param, operator := range paramOperatorMap {
-		err := createDateFilter(query, args, param, operator)
+type dateFilter struct {
+	value    string
+	operator string
+}
+
+func applyDateFilters(query *string, args *[]any, filters []dateFilter) error {
+	for _, f := range filters {
+		err := createDateFilter(query, args, f.value, f.operator)
 		if err != nil {
 			return err
 		}
